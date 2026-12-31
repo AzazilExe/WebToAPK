@@ -1,5 +1,5 @@
 <resources>
-    <style name="BuilderTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="B" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#B8C6EE</item>
         <item name="android:colorControlActivated">#B8C6EE</item>
         <item name="android:colorControlNormal">#73757F</item>

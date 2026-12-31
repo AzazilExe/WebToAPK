@@ -13,7 +13,7 @@ import static android.text.InputType.*;
 import java.io.*;
 import java.net.URI;
 import java.security.*;
-public final class Builder extends Activity{
+public final class Builder extends Activity implements android.view.View.OnClickListener{
 	private EditText name,url;
 	private byte[] pending;
 	private LinearLayout form,actions;
@@ -61,7 +61,7 @@ public final class Builder extends Activity{
 		if(local)g.setStroke(dp(1),0xff73757f);
 		b.setBackground(g);
 		b.setPadding(dp(16),0,dp(16),0);
-		b.setOnClickListener(v->start(local,null));
+		b.setOnClickListener(this);
 		actions.addView(b,-2,dp(40));
 	}
 	@Override public void onCreate(Bundle state){
@@ -107,6 +107,7 @@ public final class Builder extends Activity{
 		busy(pending!=null);
 		setContentView(scroll);
 	}
+	public void onClick(android.view.View v){start(v==actions.getChildAt(0),null);}
 	private void start(boolean pick,Uri local){
 		String title=name.getText().toString().trim();
 		if(title.isEmpty()||title.length()>80){
@@ -129,10 +130,61 @@ public final class Builder extends Activity{
 			return;
 		}
 		busy(true);
-		worker(()->{
-			byte[] fg=local==null?SiteIcon.load(this,uri):
-				new SiteIcon().png(this,SiteIcon.bytes(getContentResolver().openInputStream(local),16<<20));
-			if(closed()) return;
+		new Job(local,null,uri,title,id);
+	}
+	private final class Job implements Runnable{
+		final Uri local;
+		final URI uri;
+		final String id;
+		String title;
+		byte[] apk;
+		boolean finished;
+		Job(Uri file,byte[] data,URI site,String name,String pkg){
+			local=file;
+			apk=data;
+			uri=site;
+			title=name;
+			id=pkg;
+			new Thread(this).start();
+		}
+		public void run(){
+			if(!finished){
+				try{
+					if(apk==null){
+						build();
+						if(apk==null)return;
+						title=title.replace('/','_')+".apk";
+						if(android.os.Build.VERSION.SDK_INT>=29){
+							saveDownload(title,apk);
+							apk=null;
+							title="APK saved to Downloads";
+						}
+					}else{
+						write(local,apk);
+						apk=null;
+						title="APK saved";
+					}
+				}catch(Exception e){
+					apk=null;
+					title="Failed • "+e.getMessage();
+				}
+				finished=true;
+				runOnUiThread(this);
+				return;
+			}
+			if(closed())return;
+			if(apk==null){
+				busy(false);
+				Toast.makeText(Builder.this,title,Toast.LENGTH_LONG).show();
+			}else{
+				pending=apk;
+				startActivityForResult(document(ACTION_CREATE_DOCUMENT,MIME).putExtra(EXTRA_TITLE,title),1);
+			}
+		}
+		void build()throws Exception{
+			byte[] fg=local==null?SiteIcon.load(Builder.this,uri):
+				new SiteIcon().png(Builder.this,SiteIcon.bytes(getContentResolver().openInputStream(local),16<<20));
+			if(closed())return;
 			KeyStore keys=KeyStore.getInstance("AndroidKeyStore");
 			keys.load(null);
 			if(!keys.containsAlias("web")){
@@ -142,31 +194,16 @@ public final class Builder extends Activity{
 					.setSignaturePaddings(SIGNATURE_PADDING_RSA_PKCS1).build());
 				gen.generateKeyPair();
 			}
-			byte[] apk=Apk.build(Apk.manifest(asset("icon.bin"),title,id),
-				Apk.dex(asset("web.bin"),uri.toASCIIString()),Apk.resources(asset("table.bin"),id),fg,asset("bg.png"),
-				asset("launcher.bin"),
+			apk=Apk.build(Apk.manifest(asset(Assets.MANIFEST),title,id),
+				Apk.dex(asset(Assets.DEX),uri.toASCIIString()),Apk.resources(asset(Assets.TABLE),id),fg,asset(Assets.BACKGROUND),
+				asset(Assets.LAUNCHER),
 				(PrivateKey) keys.getKey("web",null),keys.getCertificate("web"));
-			String file=title.replace('/','_')+".apk";
-			if(android.os.Build.VERSION.SDK_INT>=29) saveDownload(file,apk);
-			else runOnUiThread(()->{
-				if(closed()) return;
-				pending=apk;
-				startActivityForResult(document(ACTION_CREATE_DOCUMENT,MIME)
-					.putExtra(EXTRA_TITLE,file),1);
-			});
-		});
+		}
 	}
 	private Intent document(String action,String type){
 		return new Intent(action).addCategory(CATEGORY_OPENABLE).setType(type);
 	}
 	private boolean closed(){return isFinishing()||isDestroyed();}
-	interface Task{void run()throws Exception;}
-	private void worker(Task task){
-		new Thread(()->{
-			try{task.run();}
-			catch(Exception e){done("Failed • "+e.getMessage());}
-		}).start();
-	}
 	private void busy(boolean active){
 		name.setEnabled(!active);
 		url.setEnabled(!active);
@@ -187,10 +224,7 @@ public final class Builder extends Activity{
 		byte[] apk=pending;
 		pending=null;
 		if(file==null||apk==null) busy(false);
-		else worker(()->{
-			write(file,apk);
-			done("APK saved");
-		});
+		else new Job(file,apk,null,null,null);
 	}
 	private void write(Uri file,byte[] apk)throws IOException{
 		try(OutputStream out=getContentResolver().openOutputStream(file)){
@@ -215,12 +249,5 @@ public final class Builder extends Activity{
 			store.delete(file,null,null);
 			throw e;
 		}
-		done("APK saved to Downloads");
-	}
-	private void done(String message){
-		runOnUiThread(()->{
-			busy(false);
-			Toast.makeText(this,message,Toast.LENGTH_LONG).show();
-		});
 	}
 }

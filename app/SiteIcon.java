@@ -2,16 +2,20 @@ package com.webtoapk;
 import android.app.Activity;
 import android.graphics.*;
 import android.util.Base64;
-import android.view.View.MeasureSpec;
 import android.webkit.*;
 import java.io.*;
 import java.net.URI;
-import java.util.regex.*;
+import org.json.*;
 import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.*;
-final class SiteIcon extends WebViewClient{
+@SuppressWarnings({"rawtypes","unchecked"})
+final class SiteIcon extends WebViewClient implements Runnable,ValueCallback{
+	private Activity owner;
+	private String src;
+	public void onReceiveValue(Object value){
+		result=(String)value;
+		ready.countDown();
+	}
 	static boolean valid(URI u){
 		int port=u.getPort();
 		return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&
@@ -25,8 +29,10 @@ final class SiteIcon extends WebViewClient{
 		URI fallback=source.resolve("/favicon.ico"),icon=null;
 		try{
 			byte[] html=read(source,2<<20,0);
-			icon=from(Jsoup.parse(new ByteArrayInputStream(html),null,source.toString()));
-			if(!icon.equals(source))return fetch(app,icon);
+			SiteIcon page=new SiteIcon();
+			page.render(app,html,source);
+			icon=URI.create((String)new JSONTokener(page.result).nextValue());
+			if(valid(icon)&&!icon.equals(source))return fetch(app,icon);
 		}catch(Exception e){
 			if(fallback.equals(icon)||e instanceof InterruptedException)throw e;
 		}
@@ -64,31 +70,27 @@ final class SiteIcon extends WebViewClient{
 			return out.toByteArray();
 		}finally{in.close();}
 	}
-	static URI from(Document page)throws IOException{
-		Pattern sizes=Pattern.compile("(?i)(?<!\\S)(any|([1-9]\\d{0,5})x([1-9]\\d{0,5}))(?!\\S)");
-		URI best=null;
-		long max=0;
-		for(Element link:page.select("link[rel~=(?i)^\\s*(shortcut\\s+)?icon\\s*$]:not(template link, noscript link)")){
-			if(link.attr("href").trim().isEmpty()) continue;
-			URI icon;
-			try{icon=URI.create(link.absUrl("href"));}
-			catch(IllegalArgumentException e){continue;}
-			if(!valid(icon)) continue;
-			Matcher m=sizes.matcher(link.attr("sizes"));
-			if(best==null) best=icon;
-			while(m.find()){
-				if(m.group(2)==null)return icon;
-				long area=Long.parseLong(m.group(2))*Long.parseLong(m.group(3));
-				if(area>max){max=area; best=icon;}
-			}
-		}
-		if(best==null)throw new IOException("No HTTPS icon");
-		return best;
-	}
-	final Bitmap image=Bitmap.createBitmap(432,432,Bitmap.Config.ARGB_8888);
+	static final String parser=
+		"((x,y)=>{"+
+		"let t=document.createElement('template'),d=t.content,q=s=>d.querySelector(s),z='',n=-1,"+
+		"a=Uint8Array.from(atob(x),c=>c.charCodeAt(0));"+
+		"t.innerHTML=new TextDecoder().decode(a);"+
+		"try{let e=q('meta[charset]');if(e)t.innerHTML=new TextDecoder(e.getAttribute('charset')).decode(a)}catch{}"+
+		"let b=q('base[href]');if(b)try{y=new URL(b.getAttribute('href'),y)}catch{}"+
+		"for(let l of d.querySelectorAll('link[href][rel]')){"+
+		"let h=l.getAttribute('href').trim();"+
+		"if(!h||l.closest('noscript')||! /^(shortcut\\s+)?icon$/i.test(l.rel.trim()))continue;"+
+		"let u;try{u=new URL(h,y)}catch{continue}"+
+		"if(u.protocol!='https:'||u.username||u.password||u.port=='0')continue;"+
+		"if(!z)z=u.href;"+
+		"for(let s of l.sizes){if(/^any$/i.test(s))return u.href;"+
+		"let m=/^([1-9]\\d{0,5})x([1-9]\\d{0,5})$/i.exec(s);"+
+		"if(m&&m[1]*m[2]>n){n=m[1]*m[2];z=u.href}}}return z})";
+	Bitmap image;
 	byte[] png(Activity app,byte[] data)throws Exception{
+		image=Bitmap.createBitmap(432,432,Bitmap.Config.ARGB_8888);
 		if(data.length<524288&&new String(data,0,Math.min(1024,data.length),"UTF-8").contains("<svg"))
-			svg(app,data);
+			render(app,data,null);
 		else draw(data);
 		int[] pixels=new int[432*432];
 		image.getPixels(pixels,0,432,0,0,432,432);
@@ -109,46 +111,56 @@ final class SiteIcon extends WebViewClient{
 		opt.inSampleSize=Integer.highestOneBit(Math.max(1,side/432));
 		Bitmap img=side>0&&side<=8192?BitmapFactory.decodeByteArray(data,0,data.length,opt):null;
 		if(img==null)throw new IOException("Unsupported icon");
-		Matrix fit=new Matrix();
-		fit.setRectToRect(new RectF(0,0,img.getWidth(),img.getHeight()),
-			new RectF(0,0,432,432),Matrix.ScaleToFit.CENTER);
-		new Canvas(image).drawBitmap(img,fit,new Paint(Paint.FILTER_BITMAP_FLAG));
+		float scale=216f/Math.max(img.getWidth(),img.getHeight());
+		float x=img.getWidth()*scale,y=img.getHeight()*scale;
+		new Canvas(image).drawBitmap(img,null,new RectF(216-x,216-y,216+x,216+y),new Paint(Paint.FILTER_BITMAP_FLAG));
 	}
-	// Isolated SVG renderer.
+	// Only the local parser runs. Website markup stays in an inert template.
+	String script,result;
 	final CountDownLatch ready=new CountDownLatch(1);
 	private WebView web;
 	@Override public void onPageFinished(WebView view,String url){
 		if(web==null||ready.getCount()==0) return;
-		view.draw(new Canvas(image));
-		ready.countDown();
+		if(script!=null)view.evaluateJavascript(script,this);
+		else{view.draw(new Canvas(image));ready.countDown();}
 	}
-	private void svg(Activity app,byte[] data)throws Exception{
-		String src=Base64.encodeToString(data,Base64.NO_WRAP);
-		app.runOnUiThread(()->{
-			try{
-				web=new WebView(app.getApplicationContext());
-				WebSettings s=web.getSettings();
-				s.setBlockNetworkLoads(true);
-				s.setAllowFileAccess(false);
-				s.setAllowContentAccess(false);
-				web.setBackgroundColor(0);
-				web.setLayerType(WebView.LAYER_TYPE_SOFTWARE,null);
-				web.setInitialScale(100);
-				int spec=MeasureSpec.makeMeasureSpec(432,MeasureSpec.EXACTLY);
-				web.measure(spec,spec);
-				web.layout(0,0,432,432);
-				web.setWebViewClient(this);
-				web.loadDataWithBaseURL(null,"<body style='margin:0'><img width=432 height=432 src='data:image/svg+xml;base64,"
-					+src+"'>","text/html","UTF-8",null);
-			}catch(RuntimeException e){ready.countDown();}
-		});
+	private void render(Activity app,byte[] data,URI source)throws Exception{
+		owner=app;
+		src=Base64.encodeToString(data,Base64.NO_WRAP);
+		if(source!=null)script=parser+"(\""+src+"\","+JSONObject.quote(source.toASCIIString())+")";
+		app.runOnUiThread(this);
 		try{
-			if(!ready.await(1800,TimeUnit.MILLISECONDS))throw new IOException("SVG timeout");
+			if(!ready.await(5,TimeUnit.SECONDS))throw new IOException("Icon timeout");
 		}finally{
-			app.runOnUiThread(()->{
-				if(web!=null) web.destroy();
-				web=null;
-			});
+			app.runOnUiThread(this);
 		}
+	}
+	public void run(){
+		if(owner==null){
+			if(web!=null)web.destroy();
+			web=null;
+			return;
+		}
+		try{
+			web=new WebView(owner.getApplicationContext());
+			WebSettings s=web.getSettings();
+			s.setBlockNetworkLoads(true);
+			s.setAllowFileAccess(false);
+			s.setAllowContentAccess(false);
+			web.setWebViewClient(this);
+			if(script!=null){
+				s.setJavaScriptEnabled(true);
+				web.loadUrl("about:blank");
+				return;
+			}
+			web.setBackgroundColor(0);
+			web.setLayerType(WebView.LAYER_TYPE_SOFTWARE,null);
+			web.setInitialScale(100);
+			int spec=WebView.MeasureSpec.EXACTLY|432;
+			web.measure(spec,spec);
+			web.layout(0,0,432,432);
+			web.loadDataWithBaseURL(null,"<body style='margin:0'><img width=432 height=432 src='data:image/svg+xml;base64,"
+				+src+"'>","text/html","UTF-8",null);
+		}catch(RuntimeException e){ready.countDown();}finally{owner=null;}
 	}
 }

@@ -9,17 +9,9 @@ final class Apk{
 	// R8 35.0.0 puts class_data and the map after string_data.
 	static byte[] dex(byte[] src,String url)throws Exception{
 		ByteBuffer in=buffer(src);
-		int map=in.getInt(52),last=map+12*in.getInt(map);
-		if(in.getInt(last)!=map||in.getInt(last-8)!=0x1000||
-			in.getInt(last-20)!=0x2000||in.getInt(last-32)!=0x2002)
-			throw new IOException("Unexpected DEX layout");
-		int start=in.getInt(60),end=start+4*in.getInt(56),p=0;
-		for(int i=start;i<end;i+=4){
-			int off=in.getInt(i);
-			if(src[off]==11&&in.getLong(off+1)==0x2f2f3a7370747468L){p=off;break;}
-		}
-		if(p==0||!url.startsWith("https://"))throw new IOException("Invalid DEX URL");
-		int n=url.length(),delta=n-11+(n>=128?1:0)+(n>=16384?1:0);
+		int map=Assets.MAP,last=Assets.LAST,p=Assets.URL;
+		int start=Assets.STRINGS,end=Assets.END;
+		int n=url.length(),delta=n-11+(n<128?0:n<16384?1:2);
 		int shift=(delta+3)&~3;
 		byte[] data=new byte[src.length+shift];
 		ByteBuffer out=buffer(data);
@@ -31,9 +23,9 @@ final class Apk{
 		out.put(src,map,src.length-map);
 		out.putInt(32,data.length).putInt(52,map+shift).putInt(104,in.getInt(104)+shift);
 		out.putInt(last+shift,map+shift).putInt(last+shift-12,in.getInt(last-12)+delta);
-		for(int i=start;i<end;i+=4)if(in.getInt(i)>p)out.putInt(i,in.getInt(i)+delta);
-		for(int i=in.getInt(100)+24,count=in.getInt(96);count-->0;i+=32)
-			if(in.getInt(i)!=0)out.putInt(i,in.getInt(i)+delta);
+		for(int i=start;i<end;i+=4)out.putInt(i,in.getInt(i)+delta);
+		for(int i=Assets.CLASSES+24,count=Assets.COUNT;count-->0;i+=32)
+			out.putInt(i,in.getInt(i)+delta);
 		MessageDigest hash=MessageDigest.getInstance("SHA-1");
 		hash.update(data,32,data.length-32);
 		out.position(12);
@@ -53,38 +45,29 @@ final class Apk{
 		if(id.length()>127)throw new IllegalArgumentException("Domain too long");
 		return id;
 	}
-	static byte[] resources(byte[] table,String id)throws IOException{
+	static byte[] resources(byte[] table,String id){
 		ByteBuffer b=buffer(table);
-		int offset=12+b.getInt(16);
-		if(b.getShort(offset)!=0x0200)throw new IOException("Invalid resources");
-		b.position(offset+12);
+		b.position(Assets.ID);
 		b.put(java.util.Arrays.copyOf(id.getBytes(UTF_16LE),256));
 		return table;
 	}
-	// Convert the AAPT2 UTF-16 pool to UTF-8 without changing indices.
+	// Copy the pre-encoded pool and replace only the two variable strings.
 	static byte[] manifest(byte[] xml,String name,String id)throws Exception{
 		ByteBuffer in=buffer(xml);
-		int start=8+in.getInt(28),end=8+in.getInt(12);
-		if(in.getLong(20)!=0||start!=36+4*in.getInt(16))throw new IOException("Unexpected manifest format");
-		ByteBuffer out=buffer(new byte[xml.length+2*(name.length()+id.length())+128]);
+		int start=Assets.POOL,end=Assets.TAIL;
+		ByteBuffer out=buffer(new byte[xml.length+384]);
 		out.put(xml,0,start);
-		out.putInt(24,0x100);
-		int replaced=0;
-		for(int index=36;index<start;index+=4){
-			int p=start+in.getInt(index);
-			String s=new String(xml,p+2,2*in.getShort(p),UTF_16LE);
-			switch(s){
-				case "WEB_NAME":s=name; replaced++; break;
-				case "app.web.placeholder":s=id; replaced++; break;
-			}
-			out.putInt(index,out.position()-start);
-			byte[] data=s.getBytes("UTF-8");
-			if(s.length()>127)throw new IOException("String too long");
-			out.put((byte)s.length());
-			if(data.length>=128)out.put((byte)(128|(data.length>>8)));
-			out.put((byte)data.length).put(data).put((byte)0);
+		for(int i=36;i<start;i+=4){
+			int p=start+in.getInt(i);
+			out.putInt(i,out.position()-start);
+			if(i==Assets.NAME||i==Assets.PACKAGE){
+				String s=i==Assets.NAME?name:id;
+				byte[] data=s.getBytes("UTF-8");
+				out.put((byte)s.length());
+				if(data.length>=128)out.put((byte)128);
+				out.put((byte)data.length).put(data).put((byte)0);
+			}else out.put(xml,p,xml[p]+3);
 		}
-		if(replaced!=2)throw new IOException("Invalid xml");
 		out.position((out.position()+3)&~3);
 		out.putInt(12,out.position()-8);
 		out.put(xml,end,xml.length-end);
@@ -97,36 +80,33 @@ final class Apk{
 		return out.toByteArray();
 	}
 	static byte[] le32(int n){return buffer(new byte[4]).putInt(n).array();}
-	static byte[] le64(int n){return join(le32(n),le32(0));}
+	static byte[] le64(int n){return buffer(new byte[8]).putInt(n).array();}
 	static byte[] field(byte[] b){return join(le32(b.length),b);}
 	static byte[] record(byte[] value){
 		return field(field(join(le32(0x0103),field(value))));
-	}
-	static void add(ZipOutputStream z,int offset,String path,byte[] data)throws IOException{
-		ZipEntry item=new ZipEntry(path);
-		item.setTime(946684800000L);
-		item.setMethod(ZipEntry.STORED);
-		item.setSize(data.length);
-		CRC32 crc=new CRC32();
-		crc.update(data);
-		item.setCrc(crc.getValue());
-		// Align each payload after the ASCII ZIP header.
-		int pad=(-(offset+30+path.length()))&3;
-		if(pad!=0) item.setExtra(buffer(new byte[4+pad]).putInt(0x4157|(pad<<16)).array());
-		z.putNextEntry(item);
-		z.write(data);
-		z.closeEntry();
 	}
 	// APK v2, one chunk per section.
 	static byte[] build(byte[] xml,byte[] dex,byte[] table,byte[] fg,byte[] bg,byte[] launcher,PrivateKey key,Certificate cert)throws Exception{
 		ByteArrayOutputStream out=new ByteArrayOutputStream();
 		try(ZipOutputStream z=new ZipOutputStream(out)){
-			add(z,out.size(),"resources.arsc",table);
-			add(z,out.size(),"res/b.png",fg);
-			add(z,out.size(),"res/c.png",bg);
-			add(z,out.size(),"res/a.xml",launcher);
-			add(z,out.size(),"AndroidManifest.xml",xml);
-			add(z,out.size(),"classes.dex",dex);
+			byte[][] parts={table,bg,launcher,xml,dex,fg};
+			String[] names={"resources.arsc","res/c.png","res/a.xml","AndroidManifest.xml","classes.dex","res/b.png"};
+			for(int i=0;i<parts.length;i++){
+				byte[] data=parts[i];
+				String path=names[i];
+				ZipEntry item=new ZipEntry(path);
+				item.setTime(946684800000L);
+				item.setMethod(ZipEntry.STORED);
+				item.setSize(data.length);
+				CRC32 crc=new CRC32();
+				crc.update(data);
+				item.setCrc(crc.getValue());
+				// Align each payload after the ASCII ZIP header.
+				int pad=(-(out.size()+30+path.length()))&3;
+				if(pad!=0) item.setExtra(buffer(new byte[4+pad]).putInt(0x4157|(pad<<16)).array());
+				z.putNextEntry(item);
+				z.write(data);
+			}
 		}
 		byte[] zip=out.toByteArray();
 		ByteBuffer buf=buffer(zip);
@@ -153,7 +133,7 @@ final class Apk{
 		byte[] size=le64(pair.length+32);
 		byte[] block=join(size,le64(pair.length),pair,size,"APK Sig Block 42".getBytes("US-ASCII"));
 		buf.putInt(eocd+16,cd+block.length);
-		return ByteBuffer.allocate(zip.length+block.length)
+		return buffer(new byte[zip.length+block.length])
 			.put(zip,0,cd).put(block).put(zip,cd,zip.length-cd).array();
 	}
 }

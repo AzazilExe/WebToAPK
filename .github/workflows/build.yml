@@ -21,44 +21,40 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/webtoapk
-          key: webtoapk-ecj-3.37.0-jsoup-1.18.3-v1
-      - name: Prepare compiler and icons
+          key: webtoapk-ecj-3.37.0-v1
+      - name: Prepare compiler
         run: |
-          command -v convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
           mkdir -p "$HOME/.cache/webtoapk"
           cd "$HOME/.cache/webtoapk"
-          fetch_jar() {
-            local file="$1" path="$2" sha="$3" host
-            if [[ -f "$file" ]] && echo "$sha  $file" | sha256sum --check --status; then
-              echo "Using cached $file"
-              return 0
-            fi
+          path=org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar
+          sha=cde026ff966b48b5e5f148b6f041ceff3cf4f85cf75155f4ec0f40e4ee14b545
+          valid() { [[ -f "$1" ]] && echo "$sha  $1" | sha256sum -c --status; }
+          if ! valid ecj.jar; then
             for host in maven-central.storage-download.googleapis.com repo.maven.apache.org repo1.maven.org; do
-              echo "Fetching $file from $host"
-              if curl -fsSL --connect-timeout 10 --max-time 60 "https://$host/maven2/$path" -o "$file.tmp" &&
-                 echo "$sha  $file.tmp" | sha256sum --check --status; then
-                mv "$file.tmp" "$file"
-                return 0
+              if curl -fsSL --connect-timeout 10 --max-time 60 "https://$host/maven2/$path" -o ecj.tmp && valid ecj.tmp; then
+                mv ecj.tmp ecj.jar
+                break
               fi
             done
-            echo "::error::Could not download a verified copy of $file"
-            return 1
-          }
-          fetch_jar ecj.jar org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar cde026ff966b48b5e5f148b6f041ceff3cf4f85cf75155f4ec0f40e4ee14b545
-          fetch_jar jsoup.jar org/jsoup/jsoup/1.18.3/jsoup-1.18.3.jar 5be1ccd3228ae5fd6eed1bd6d827bac2bc65b91c20e9957d16ea65f739f15302
+            valid ecj.jar || { echo "::error::No verified ECJ download"; exit 1; }
+          fi
           echo "ECJ=$PWD/ecj.jar" >> "$GITHUB_ENV"
-          echo "JSOUP_JAR=$PWD/jsoup.jar" >> "$GITHUB_ENV"
       - run: bash build.sh
       - name: Check compact web templates
         run: |
           python3 - <<'PY'
           from zipfile import ZipFile
           with ZipFile("WebToAPK.apk") as apk:
-              for name, limit in (("icon", 1996), ("web", 5908), ("table", 672)):
-                  size = apk.getinfo("assets/" + name + ".bin").file_size
-                  print(name, size, "bytes")
-                  if not 0 < size <= limit:
-                      raise SystemExit(f"{name} template outside size limit {limit}")
+              specs = zip("abcdef", "png xml arsc xml xml dex".split(), [69,552,672,688,1584,5836])
+              limits = {"assets/"+k+"."+ext:n for k,ext,n in specs}
+              magic = {"dex":b"dex", "arsc":b"\x02\0\x0c", "png":b"\x89PNG", "xml":b"\x03\0\x08"}
+              assert [k for k in apk.namelist() if k.startswith("assets/")] == list(limits)
+              last = 0
+              for k,n in limits.items():
+                  data = apk.read(k)
+                  assert last <= len(data) <= n and data.startswith(magic[k.split(".")[-1]])
+                  last = len(data)
+                  print(k,last)
           PY
       - uses: actions/upload-artifact@v4
         with:

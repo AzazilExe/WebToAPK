@@ -9,7 +9,6 @@ public class A extends Activity implements Runnable,ValueCallback{
  WebView w;
  View f;
  ViewGroup screen;
- int orientation;
  CustomViewCallback c,checking;
  int tries;
  static final String page=
@@ -25,11 +24,11 @@ public class A extends Activity implements Runnable,ValueCallback{
   "h.style.setProperty(\"background-color\",\"#5b6c9c\",\"important\")}"+
   "if(!d.__wtaPull){d.__wtaPull=1;"+
   "for(let k of [\"start\",\"move\",\"end\",\"cancel\"])addEventListener(\"touch\"+k,e=>{"+
-  "let a=e.touches,q=a?.[0],b=k[0];if(scrollY>0||d.fullscreenElement||d.webkitFullscreenElement)p=0;else "+
+  "let a=e.touches,q=a[0],b=k[0];if(scrollY>0||d.fullscreenElement||d.webkitFullscreenElement)p=0;else "+
   "if(b==\"s\")p=a.length==1&&q;"+
   "else if(p){"+
-  "let y=(q||e.changedTouches?.[0])?.clientY-p.clientY;"+
-  "if(b==\"e\"&&!q&&!e.defaultPrevented&&y>=96)location.reload();"+
+  "let y=(q||e.changedTouches[0])?.clientY-p.clientY;"+
+  "b==\"e\"&&!q&&!e.defaultPrevented&&y>=96&&location.reload();"+
   "if(b!=\"m\"||a.length!=1||y< -8||m.abs(q.clientX-p.clientX)>m.max(12,y))p=0}"+
   "},{passive:!0})"+
   "}}";
@@ -53,7 +52,7 @@ public class A extends Activity implements Runnable,ValueCallback{
   old.removeCallbacks(this);
   screen.removeView(old);
   screen.setSystemUiVisibility(0);
-  setRequestedOrientation(orientation);
+  setRequestedOrientation(-1);
   cb.onCustomViewHidden();
  }
  public void onCreate(android.os.Bundle b){
@@ -91,7 +90,6 @@ public class A extends Activity implements Runnable,ValueCallback{
     if(f!=null){k.onCustomViewHidden();return;}
     c=k;
     f=v;
-    orientation=getRequestedOrientation();
     screen.addView(v,-1,-1);
     v.setBackgroundColor(0xff000000);
     screen.setSystemUiVisibility(5894);
