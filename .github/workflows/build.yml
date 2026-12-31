@@ -18,13 +18,36 @@ jobs:
           if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/aapt2" || ! -f "$sdk/build-tools/35.0.0/lib/d8.jar" ]]; then
             "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
           fi
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/webtoapk
+          key: webtoapk-ecj-3.37.0-jsoup-1.18.3-v1
       - name: Prepare compiler and icons
         run: |
           command -v convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar -o ecj.jar
-          echo "cde026ff966b48b5e5f148b6f041ceff3cf4f85cf75155f4ec0f40e4ee14b545  ecj.jar" | sha256sum -c -
-          echo "ECJ=$RUNNER_TEMP/ecj.jar" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.cache/webtoapk"
+          cd "$HOME/.cache/webtoapk"
+          fetch_jar() {
+            local file="$1" path="$2" sha="$3" host
+            if [[ -f "$file" ]] && echo "$sha  $file" | sha256sum --check --status; then
+              echo "Using cached $file"
+              return 0
+            fi
+            for host in maven-central.storage-download.googleapis.com repo.maven.apache.org repo1.maven.org; do
+              echo "Fetching $file from $host"
+              if curl -fsSL --connect-timeout 10 --max-time 60 "https://$host/maven2/$path" -o "$file.tmp" &&
+                 echo "$sha  $file.tmp" | sha256sum --check --status; then
+                mv "$file.tmp" "$file"
+                return 0
+              fi
+            done
+            echo "::error::Could not download a verified copy of $file"
+            return 1
+          }
+          fetch_jar ecj.jar org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar cde026ff966b48b5e5f148b6f041ceff3cf4f85cf75155f4ec0f40e4ee14b545
+          fetch_jar jsoup.jar org/jsoup/jsoup/1.18.3/jsoup-1.18.3.jar 5be1ccd3228ae5fd6eed1bd6d827bac2bc65b91c20e9957d16ea65f739f15302
+          echo "ECJ=$PWD/ecj.jar" >> "$GITHUB_ENV"
+          echo "JSOUP_JAR=$PWD/jsoup.jar" >> "$GITHUB_ENV"
       - run: bash build.sh
       - name: Check compact web templates
         run: |
