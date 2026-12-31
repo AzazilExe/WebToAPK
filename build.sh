@@ -33,7 +33,7 @@ for src in web app; do
 	mkdir -p "$dir" "$png" "$res/values" "$res/values-nodpi" "$res/mipmap-anydpi-v26"
 	convert -size 1x1 xc:"#1a1b20" -depth 8 -strip "$png/c.png"
 	if [ "$src" = web ]; then
-		inset=18
+		inset=16
 		libs=()
 		assets=()
 		cp "$png/c.png" "$png/b.png"

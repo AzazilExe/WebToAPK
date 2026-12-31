@@ -1,11 +1,28 @@
-# WebToAPK 1.78
+# WebToAPK
 
-Choose Icon memakai gambar lokal. Website Icon memakai rel=icon atau shortcut icon dengan sizes terbesar, lalu /favicon.ico. Rasio iframe lintas domain memakai atribut width dan height. Jika tidak tersedia, orientasi fullscreen memakai landscape. Cookie mengikuti sinkronisasi WebView.
+WebToAPK turns an HTTPS website into an installable Android app. Enter a name and a URL, then choose an icon. WebToAPK builds and signs the APK on your device.
 
-Build via GitHub Actions atau bash build.sh dengan JDK 17, ANDROID_HOME (SDK 35, Build Tools 35.0.0), Python 3, ImageMagick, zip dan unzip. jsoup diunduh otomatis. Untuk offline, atur JSOUP_JAR. Simpan builder.p12 untuk pembaruan. APK hasil memakai Android Keystore.
+The generated app opens the live website in Android WebView. Changes to the website appear without rebuilding the APK. You still need an internet connection to load online content.
 
-URL HTTPS dan seluruh logika WebView ada di classes.dex. AndroidManifest.xml mendaftarkan aplikasi, izin dan metadata kompatibilitas GMS. resources.arsc hanya untuk ikon.
+## Create an APK
 
-Ikon APK hasil memakai res/a.xml (adaptif), res/b.png (depan dan ikon lama) dan res/c.png (belakang). compact.py dijalankan saat membangun builder. Manifest memakai string UTF-8. Aktivitas web kini w.A. Buat ulang APK situs untuk menerapkan perubahan.
+1. Enter the app **Name** as you want it to appear on your home screen.
+2. Enter the website **URL**. For example, `example.com/news` becomes `https://example.com/news`.
+3. Tap **Choose Icon** to select an image from your device, or **Website Icon** to use the site's icon. Either option starts the build once the image is ready.
+4. On Android 10 or later, open **Downloads** to find the APK. On earlier versions, choose where to save it when prompted.
 
-DEX memakai placeholder HTTPS sepanjang 11 byte untuk menyelaraskan data kelas. compact.py membuang metadata kompilasi R8 terakhir sebelum template disimpan.
+WebToAPK creates an adaptive launcher icon. **Website Icon** looks for `rel="icon"` and `rel="shortcut icon"` links, prioritizes the largest declared size, and tries `/favicon.ico` if needed. If the site blocks the request, use **Choose Icon**.
+
+## Using the generated app
+
+- Pull down at the top of a page to refresh. Pinch to zoom.
+- Press **Back** to exit fullscreen, return to the previous page, or close the app when there is no page history.
+- Fullscreen video switches to landscape when its width exceeds 1.1 times its height. Square and near-square videos stay in portrait. For embedded players that hide the video dimensions, the app uses the frame dimensions and defaults to landscape if those are unavailable.
+- JavaScript and DOM storage are enabled. WebView keeps cookies and local data according to the site's storage settings.
+- The status and navigation bars are black during normal browsing.
+
+## Navigation limits
+
+The app restricts top-level navigation to HTTPS pages on the original host and port. Embedded content can load from other hosts. A sign-in or payment flow that redirects to a different host may be blocked, even if it uses a subdomain of the same site.
+
+WebToAPK derives the Android package name from the hostname. Two URLs such as `example.com/news` and `example.com/shop` share a package name, so Android treats them as the same app.
