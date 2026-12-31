@@ -1,12 +1,12 @@
-<manifest xmlns:a="http://schemas.android.com/apk/res/android" package="app.web.placeholder" a:versionCode="1">
-    <uses-sdk a:minSdkVersion="24" a:targetSdkVersion="34"/>
-    <uses-permission a:name="android.permission.INTERNET"/>
-    <application a:icon="@mipmap/a" a:label="WEB_NAME" a:theme="@android:style/Theme.Material.Light.NoActionBar" a:usesCleartextTraffic="false">
-        <meta-data a:name="com.google.android.gms.version" a:value="12451000"/>
-        <activity a:name="w.A" a:configChanges="orientation|screenSize" a:exported="true">
+<manifest xmlns:manifest="http://schemas.android.com/apk/res/android" package="app.web.placeholder" manifest:versionCode="1">
+    <uses-sdk manifest:minSdkVersion="24" manifest:targetSdkVersion="34"/>
+    <uses-permission manifest:name="android.permission.INTERNET"/>
+    <application manifest:icon="@mipmap/a" manifest:label="WEB_NAME" manifest:theme="@android:style/Theme.Material.Light.NoActionBar" manifest:usesCleartextTraffic="false">
+        <meta-data manifest:name="com.google.android.gms.version" manifest:value="12451000"/>
+        <activity manifest:name="w.A" manifest:configChanges="orientation|screenSize" manifest:exported="true">
             <intent-filter>
-                <action a:name="android.intent.action.MAIN"/>
-                <category a:name="android.intent.category.LAUNCHER"/>
+                <action manifest:name="android.intent.action.MAIN"/>
+                <category manifest:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
     </application>

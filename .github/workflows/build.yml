@@ -31,7 +31,7 @@ jobs:
           python3 - <<'PY'
           from zipfile import ZipFile
           with ZipFile("WebToAPK.apk") as apk:
-              for name, limit in (("icon", 2008), ("web", 5916), ("table", 688)):
+              for name, limit in (("icon", 1996), ("web", 5908), ("table", 672)):
                   size = apk.getinfo("assets/" + name + ".bin").file_size
                   print(name, size, "bytes")
                   if not 0 < size <= limit:

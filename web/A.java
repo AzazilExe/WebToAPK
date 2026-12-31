@@ -13,7 +13,7 @@ public class A extends Activity implements Runnable,ValueCallback{
  CustomViewCallback c,checking;
  int tries;
  static final String page=
-  "{let g=getComputedStyle,d=document,w=window,p,m=Math;"+
+  "{let g=getComputedStyle,d=document,p,m=Math;"+
   "H:for(let h of d.querySelectorAll('h1,h2,h3,[role=heading],.section-title,.widget-title')){"+
   "let s=g(h);"+
   "if(h.offsetWidth<innerWidth*.75||s.textAlign!=\"center\"||s.color!=\"rgb(255, 255, 255)\")continue;"+
@@ -23,7 +23,7 @@ public class A extends Activity implements Runnable,ValueCallback{
   "if(c==\"rgba(0, 0, 0, 0)\")continue;"+
   "if(/^rgb\\(/.test(c)&&m.min(...c.match(/\\d+/g))>=225)break;continue H}"+
   "h.style.setProperty(\"background-color\",\"#5b6c9c\",\"important\")}"+
-  "if(!w.__wtaPull){w.__wtaPull=1;"+
+  "if(!d.__wtaPull){d.__wtaPull=1;"+
   "for(let k of [\"start\",\"move\",\"end\",\"cancel\"])addEventListener(\"touch\"+k,e=>{"+
   "let a=e.touches,q=a?.[0],b=k[0];if(scrollY>0||d.fullscreenElement||d.webkitFullscreenElement)p=0;else "+
   "if(b==\"s\")p=a.length==1&&q;"+

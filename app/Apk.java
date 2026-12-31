@@ -1,4 +1,4 @@
-package app.webtoapk;
+package com.webtoapk;
 import java.io.*;
 import java.nio.*;
 import static java.nio.charset.StandardCharsets.UTF_16LE;

@@ -1,4 +1,4 @@
-package app.webtoapk;
+package com.webtoapk;
 import android.app.Activity;
 import android.graphics.Typeface;
 import android.content.*;

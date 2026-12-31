@@ -19,7 +19,7 @@ dependency "${JSOUP_JAR:-}" jsoup.jar https://repo.maven.apache.org/maven2/org/j
 echo '-keep class w.A { public <init>(); }
 -repackageclasses ""
 -renamesourcefileattribute V' > "$out/web.pro"
-echo '-keep class app.webtoapk.Builder { public <init>(); }
+echo '-keep class com.webtoapk.Builder { public <init>(); }
 -keepclassmembers enum org.jsoup.** { public static **[] values(); public static ** valueOf(java.lang.String); }
 -dontwarn org.jspecify.annotations.**
 -dontwarn javax.annotation.**' > "$out/app.pro"

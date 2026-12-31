@@ -21,12 +21,28 @@ out+=bytes(-len(out)%4)
 put(out,16,len(out)-12)
 pkg=len(out)
 p=12+u(16)
+key_pool=p+u(p+276)
 size=unpack_from("<H",b,p+2)[0]
 out+=b[p:p+size]
 p+=size
 while p<len(b):
     kind,h,n=unpack_from("<HHI",b,p)
     chunk=bytearray(b[p:p+n])
+    # Only numeric IDs are used. Share the key name across the three icon entries.
+    if kind==1 and p==key_pool:
+        assert u(p+8)==3 and u(p+16)==256
+        chunk=chunk[:32]+b"\x01\x01a\0"
+        put(chunk,4,36)
+        put(chunk,8,1)
+        put(chunk,20,32)
+        put(chunk,28,0)
+    if kind==0x201:
+        for j in range(u(p+12)):
+            offset=u(p+h+4*j)
+            if offset!=0xffffffff:
+                entry=u(p+16)+offset
+                assert u(p+entry)==8
+                put(chunk,entry+4,0)
     # These configs only use density and SDK, both in the original 28 bytes.
     if kind==0x201 and h>48 and h==20+u(p+20) and not any(chunk[48:h]):
         del chunk[48:h]

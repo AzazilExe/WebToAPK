@@ -26,3 +26,7 @@ WebToAPK creates an adaptive launcher icon. **Website Icon** looks for `rel="ico
 The app restricts top-level navigation to HTTPS pages on the original host and port. Embedded content can load from other hosts. A sign-in or payment flow that redirects to a different host may be blocked, even if it uses a subdomain of the same site.
 
 WebToAPK derives the Android package name from the hostname. Two URLs such as `example.com/news` and `example.com/shop` share a package name, so Android treats them as the same app.
+
+## Upgrading from 1.79
+
+Version 1.80 uses the Android package name `com.webtoapk`. Android installs it alongside the previous builder. The new builder has its own signing key. Keep the previous builder installed if you need to update apps it signed without losing their local data.
