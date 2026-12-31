@@ -1,0 +1,12 @@
+<manifest xmlns:a="http://schemas.android.com/apk/res/android" package="app.webtoapk" a:versionCode="79" a:versionName="1.78">
+    <uses-sdk a:minSdkVersion="24" a:targetSdkVersion="34"/>
+    <uses-permission a:name="android.permission.INTERNET"/>
+    <application a:label="WebToAPK" a:icon="@mipmap/a" a:allowBackup="false" a:theme="@style/BuilderTheme">
+        <activity a:name=".Builder" a:configChanges="orientation|screenSize|keyboardHidden" a:exported="true" a:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action a:name="android.intent.action.MAIN"/>
+                <category a:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

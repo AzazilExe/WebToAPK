@@ -1,0 +1,10 @@
+<resources>
+    <style name="BuilderTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#B8C6EE</item>
+        <item name="android:colorControlActivated">#B8C6EE</item>
+        <item name="android:colorControlNormal">#73757F</item>
+        <item name="android:windowBackground">#0D0E10</item>
+        <item name="android:statusBarColor">#0D0E10</item>
+        <item name="android:navigationBarColor">#0D0E10</item>
+    </style>
+</resources>

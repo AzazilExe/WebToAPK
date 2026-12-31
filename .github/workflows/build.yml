@@ -1,0 +1,44 @@
+name: WebToAPK
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Prepare Android SDK 35
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/aapt2" || ! -f "$sdk/build-tools/35.0.0/lib/d8.jar" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Prepare compiler and icons
+        run: |
+          command -v convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.37.0/ecj-3.37.0.jar -o ecj.jar
+          echo "cde026ff966b48b5e5f148b6f041ceff3cf4f85cf75155f4ec0f40e4ee14b545  ecj.jar" | sha256sum -c -
+          echo "ECJ=$RUNNER_TEMP/ecj.jar" >> "$GITHUB_ENV"
+      - run: bash build.sh
+      - name: Check compact web templates
+        run: |
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile("WebToAPK.apk") as apk:
+              for name, limit in (("icon", 2008), ("web", 5916), ("table", 688)):
+                  size = apk.getinfo("assets/" + name + ".bin").file_size
+                  print(name, size, "bytes")
+                  if not 0 < size <= limit:
+                      raise SystemExit(f"{name} template outside size limit {limit}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebToAPK
+          path: WebToAPK.apk
+          if-no-files-found: error
