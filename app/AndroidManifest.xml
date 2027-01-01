@@ -1,4 +1,4 @@
-<manifest xmlns:manifest="http://schemas.android.com/apk/res/android" package="com.webtoapk" manifest:versionCode="92" manifest:versionName="1.91">
+<manifest xmlns:manifest="http://schemas.android.com/apk/res/android" package="com.webtoapk" manifest:versionCode="1" manifest:versionName="1.1">
     <uses-sdk manifest:minSdkVersion="24" manifest:targetSdkVersion="34"/>
     <uses-permission manifest:name="android.permission.INTERNET"/>
     <application manifest:label="WebToAPK" manifest:icon="@mipmap/a" manifest:allowBackup="false" manifest:theme="@style/B">
